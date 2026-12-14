@@ -296,6 +296,16 @@ class UnitTest(unittest.TestCase):
         self.assertAlmostEqual(pricing.cost("claude-haiku-5-5", big), 200_000 * 0.50 / 1e6)
         self.assertIsNone(pricing.cost("made-up-model", small))
 
+    def test_pricing_gpt_6_3_astra_standard_and_long_context(self):
+        at_272k = {"input": 200_000, "output": 10_000, "cache_read": 50_000, "cache_write5m": 22_000, "cache_write1h": 0}
+        over_272k = dict(at_272k, input=200_001)
+        std_cost = pricing.cost("gpt-6.3-astra", at_272k)
+        long_cost = pricing.cost("gpt-6.3-astra", over_272k)
+        self.assertIsNotNone(std_cost)
+        self.assertIsNotNone(long_cost)
+        self.assertAlmostEqual(std_cost, 2.24)
+        self.assertAlmostEqual(long_cost, 4.280016)
+
     def test_base_model(self):
         self.assertEqual(logs._base_model("claude-haiku-4-5-20251001"), "claude-haiku-4-5")
         self.assertEqual(logs._base_model("arn:aws:bedrock:us-east-1:123:inference-profile/x"), "x")
