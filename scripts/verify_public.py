@@ -27,7 +27,7 @@ Checks every path given: the publish directory, its index.html, or the page JSON
   from the private page (not a term, keyword or privateProjects entry) that is as a whole a word of that web/ code, such
   as a private project called like a code word: searched everywhere else, not inside those verbatim bodies (a word of
   the index.html template only is still found in the markup, so it still stops publishing). Any other such derived
-  ASCII name (not a commit id or URL host) is matched inside those verbatim bodies as whole words only, not as a
+  single-word ASCII name (not a commit id or URL host, no `match: substring`) is matched inside those verbatim bodies as a whole word only, not as a
   substring running across identifiers (A9c: "cases" in toLowerCase().slice); elsewhere as usual. Text is NFKC-normalised, format characters dropped and Cyrillic / Greek look-alikes
   folded. Long terms (5+ letters or digits, or non-Latin): substring of the letters-and-digits
   stream. Short terms, commit ids, branch parts: whole words, with _ / camelCase / digit / script
@@ -580,10 +580,13 @@ class Gate:
         # so a private "cases" turned up in `s.toLowerCase().slice(0, 2)` and stopped every publish (2026-12-14). Public
         # code spelling the name across identifiers says nothing about it; the name as a word of that code still counts.
         # Everywhere else (data, markup, titles, other scripts) it keeps its substring match (in_code_ok, as A9b).
-        # ASCII names only: a non-Latin name has no word boundaries to rely on and stays a substring.
+        # ASCII single-word names only (review M1: a multiword name such as orchid-batch written as orchidbatch in code
+        # must still be found, and its stream collisions are rare); a non-Latin name has no word boundaries to rely on;
+        # an explicit `match: substring` for the name is kept (review L1).
         self.code_word = {i: split_words(n) for i, n in enumerate(self.names, 1)
                           if i not in self.code_ok and i not in self.weak and n in runtime and n not in ids_hosts
-                          and norm(n) not in listed and norm(n).isascii() and split_words(n)}
+                          and norm(n) not in listed and norm(n).isascii() and len(split_words(n)) == 1
+                          and self.modes.get(n.casefold()) != "substring"}
         self.in_code_ok = self.weak | self.code_ok | set(self.code_word)   # searched outside verbatim web/ code as usual
         self.web_bodies = web_bodies()
         # A name both public and private is a contradiction the exporter must not have resolved
@@ -1108,6 +1111,8 @@ def _main(argv=None):
             print(b)
     if gate.code_ok:                                          # A9b review L3: a count, never a name
         print(f"note: {len(gate.code_ok)} private name(s) not searched inside web/ code, being words of it (A9b)")
+    if gate.code_word:                                        # review L2: a count, never a name
+        print(f"note: {len(gate.code_word)} private name(s) matched as whole words only inside web/ code (A9c)")
     print(f"\nchecked {len(a.files)} file(s): {'REJECTED, ' + str(total) + ' problem(s)' if total else 'clean'}")
     return 1 if total else 0
 

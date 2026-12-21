@@ -392,6 +392,27 @@ class GateCliTest(unittest.TestCase):
             gh = self._gate_with_branch("main", web=w, priv_edit=project("zebrafin", url="http://cases/o/r/commit/abc1234"))
             self.assertNotIn(gh.names.index("cases") + 1, gh.code_word)
             self.assertTrue(gh.name_hits("fetch(host.cases)", weak=False))   # hosts were whole-word before A9c too
+            # review M1: a multiword derived name keeps the substring match in code (written run together there)
+            joined = "const myzorbquillet = 1;\n"
+            (Path(w) / "art.js").write_text(art + joined, encoding="utf-8")
+            gm = self._gate_with_branch("main", web=w, priv_edit=project("zorb-quillet"))
+            zq = gm.names.index("zorb-quillet") + 1
+            self.assertNotIn(zq, gm.code_word)
+            self.assertIn(zq, gm.name_hits(joined, weak=False))
+            (Path(w) / "art.js").write_text(art, encoding="utf-8")
+            # review L1: an explicit match = "substring" for the name is kept in code
+            terms = json.loads((RT / "context" / "terms.json").read_text(encoding="utf-8"))
+            priv = json.loads((RT / "context" / "private.json").read_text(encoding="utf-8"))
+            project("cases")(priv)
+            orig = vp.WEB_DIR
+            vp.WEB_DIR = Path(w)
+            try:
+                gs = vp.Gate(dict(terms, match=dict(terms.get("match", {}), cases="substring")), priv,
+                             vp.load_toml(RT / "context" / "public.toml"))
+            finally:
+                vp.WEB_DIR = orig
+            self.assertNotIn(gs.names.index("cases") + 1, gs.code_word)
+            self.assertIn(gs.names.index("cases") + 1, gs.name_hits(art, weak=False))
             # keywords and privateProjects listing the word: substring in code too
             terms = json.loads((RT / "context" / "terms.json").read_text(encoding="utf-8"))
             priv = json.loads((RT / "context" / "private.json").read_text(encoding="utf-8"))
