@@ -26,7 +26,9 @@ Checks every path given: the publish directory, its index.html, or the page JSON
   comments and licence headers included). Any other body counts as markup (fail closed). So is (A9b) a name derived
   from the private page (not a term, keyword or privateProjects entry) that is as a whole a word of that web/ code, such
   as a private project called like a code word: searched everywhere else, not inside those verbatim bodies (a word of
-  the index.html template only is still found in the markup, so it still stops publishing). Text is NFKC-normalised, format characters dropped and Cyrillic / Greek look-alikes
+  the index.html template only is still found in the markup, so it still stops publishing). Any other such derived
+  ASCII name (not a commit id or URL host) is matched inside those verbatim bodies as whole words only, not as a
+  substring running across identifiers (A9c: "cases" in toLowerCase().slice); elsewhere as usual. Text is NFKC-normalised, format characters dropped and Cyrillic / Greek look-alikes
   folded. Long terms (5+ letters or digits, or non-Latin): substring of the letters-and-digits
   stream. Short terms, commit ids, branch parts: whole words, with _ / camelCase / digit / script
   changes as boundaries. `"match": {term: "substring"|"word"}` overrides. Entities, \\uXXXX,
@@ -242,6 +244,9 @@ def words(s):
     for w in out:
         split.extend(x for x in re.split(r"(?<=[A-Z])(?=[A-Z][a-z])", w) if x)
     return [w.casefold() for w in split]
+
+
+split_words = words          # Gate.__init__ has a local `words` (the term list)
 
 
 def decodings(text, limit=8):
@@ -570,7 +575,16 @@ class Gate:
         pcode = frozenset() if page_code is False else (page_code_words() if page_code is True else frozenset(page_code))
         self.code_ok = {i for i, n in enumerate(self.names, 1)
                         if n in runtime and n not in ids_hosts and norm(n) in pcode and norm(n) not in listed}
-        self.in_code_ok = self.weak | self.code_ok      # ordinals not searched inside verbatim web/ code
+        # A9c: any other such derived name (not listed, not a commit id or host) is matched inside verbatim web/ code as
+        # whole words only, never as a substring of the letters-and-digits stream: that stream runs across identifiers,
+        # so a private "cases" turned up in `s.toLowerCase().slice(0, 2)` and stopped every publish (2026-12-14). Public
+        # code spelling the name across identifiers says nothing about it; the name as a word of that code still counts.
+        # Everywhere else (data, markup, titles, other scripts) it keeps its substring match (in_code_ok, as A9b).
+        # ASCII names only: a non-Latin name has no word boundaries to rely on and stays a substring.
+        self.code_word = {i: split_words(n) for i, n in enumerate(self.names, 1)
+                          if i not in self.code_ok and i not in self.weak and n in runtime and n not in ids_hosts
+                          and norm(n) not in listed and norm(n).isascii() and split_words(n)}
+        self.in_code_ok = self.weak | self.code_ok | set(self.code_word)   # searched outside verbatim web/ code as usual
         self.web_bodies = web_bodies()
         # A name both public and private is a contradiction the exporter must not have resolved
         # towards public (review H1): allowlists or visibility flags disagree.
@@ -596,7 +610,9 @@ class Gate:
         (the code part of an index.html: neither weak words nor A9b code words); weak=True: every word (page data, CNAME, titles)."""
         flat, ws, hits = norm(text), None, set()
         for i, mode, pat in self.matchers:
-            if not weak and i in self.in_code_ok:
+            if not weak and i in self.code_word:            # A9c: whole words only in the code part
+                mode, pat = "word", self.code_word[i]
+            elif not weak and i in self.in_code_ok:
                 continue
             if mode == "sub":
                 if pat in flat:
